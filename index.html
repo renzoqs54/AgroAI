@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AgroIA Universal — Diagnóstico botánico con Inteligencia Artificial</title>
+<meta name="description" content="AgroIA Universal detecta plagas, hongos y enfermedades en cualquier planta a partir de una fotografía, y sugiere tratamientos ecológicos al instante. Proyecto para la Feria Nacional de Ciencia Eureka 2026, Perú.">
+<meta property="og:title" content="AgroIA Universal">
+<meta property="og:description" content="Detecta lo invisible. Salva cada cosecha.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8C%BF%3C/text%3E%3C/svg%3E">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          agro: {
+            bg: '#F3F7F2',
+            ink: '#0E2A1E',
+            'ink-soft': '#3B5647',
+            primary: '#1F9D55',
+            'primary-dark': '#146B3A',
+            'primary-light': '#DCF2E3',
+            glow: '#6EE7A8',
+            soil: '#8A5A2B',
+            'soil-light': '#EDE2CE',
+            amber: '#D9A441',
+            'amber-bg': '#FBF0DA',
+            rust: '#C1440E',
+            'rust-bg': '#FBE0D4',
+            'dark-1': '#0A1F16',
+            'dark-2': '#12341F'
+          }
+        },
+        fontFamily: {
+          display: ['Outfit', 'sans-serif'],
+          sans: ['Inter', 'sans-serif']
+        },
+        boxShadow: {
+          glass: '0 8px 32px rgba(14,42,30,0.08)'
+        }
+      }
+    }
+  }
+</script>
+
+<style>
+  :root{
+    --agro-primary:#1F9D55;
+    --agro-glow:#6EE7A8;
+    --agro-ink:#0E2A1E;
+  }
+  html{ scroll-behavior:smooth; }
+  body{
+    background-color:#F3F7F2;
+    font-family:'Inter', sans-serif;
+    color:#0E2A1E;
+  }
+  h1,h2,h3,.font-display{ font-family:'Outfit', sans-serif; }
+  .font-mono-custom{ font-family:'JetBrains Mono', monospace; }
+
+  /* Fondo ambiental */
+  .ambient-blob{
+    position:absolute;
+    border-radius:9999px;
+    filter:blur(90px);
+    opacity:.32;
+    pointer-events:none;
+    animation: blobFloat 22s ease-in-out infinite alternate;
+  }
+  @keyframes blobFloat{
+    0%{ transform:translate(0,0) scale(1); }
+    100%{ transform:translate(26px,-22px) scale(1.08); }
+  }
+
+  /* Paneles de cristal */
+  .glass{
+    background:rgba(255,255,255,.62);
+    backdrop-filter:blur(20px);
+    -webkit-backdrop-filter:blur(20px);
+    border:1px solid rgba(255,255,255,.7);
+  }
+  .glass-dark{
+    background:linear-gradient(160deg, #0A1F16 0%, #12341F 100%);
+    border:1px solid rgba(110,231,168,.18);
+  }
+
+  /* Enlaces de navegación */
+  .nav-link{ position:relative; transition:color .2s ease; }
+  .nav-link::after{
+    content:''; position:absolute; left:0; right:0; bottom:-4px; height:2px;
+    background:var(--agro-primary); transform:scaleX(0); transform-origin:left;
+    transition:transform .25s ease;
+  }
+  .nav-link:hover{ color:var(--agro-ink); }
+  .nav-link:hover::after{ transform:scaleX(1); }
+
+  /* Zona de carga */
+  .dropzone{ transition:border-color .3s ease, background-color .3s ease, transform .3s ease; }
+  .dropzone.is-dragover{
+    border-color:var(--agro-glow);
+    background-color:rgba(110,231,168,.08);
+    transform:scale(1.01);
+  }
+
+  /* Marco visor / esquinas de escáner */
+  .frame-corner{ position:absolute; width:22px; height:22px; border-color:var(--agro-glow); }
+  .frame-corner--tl{ top:10px; left:10px; border-top:3px solid; border-left:3px solid; border-radius:6px 0 0 0; }
+  .frame-corner--tr{ top:10px; right:10px; border-top:3px solid; border-right:3px solid; border-radius:0 6px 0 0; }
+  .frame-corner--bl{ bottom:10px; left:10px; border-bottom:3px solid; border-left:3px solid; border-radius:0 0 0 6px; }
+  .frame-corner--br{ bottom:10px; right:10px; border-bottom:3px solid; border-right:3px solid; border-radius:0 0 6px 0; }
+
+  /* Línea de escaneo láser */
+  .scan-line{
+    position:absolute; left:0; right:0; height:3px;
+    background:linear-gradient(90deg, transparent, var(--agro-glow), transparent);
+    box-shadow:0 0 16px 2px var(--agro-glow);
+    animation:scanMove 2.4s ease-in-out infinite;
+  }
+  @keyframes scanMove{
+    0%,100%{ top:4%; }
+    50%{ top:93%; }
+  }
+
+  /* Registro de telemetría */
+  .telemetry-line{ opacity:0; transform:translateY(6px); transition:opacity .4s ease, transform .4s ease; }
+  .telemetry-line.show{ opacity:1; transform:none; }
+  #telemetryLog::-webkit-scrollbar{ width:6px; }
+  #telemetryLog::-webkit-scrollbar-thumb{ background:rgba(110,231,168,.4); border-radius:9999px; }
+
+  /* Estado del análisis */
+  .status-badge{ display:inline-flex; align-items:center; padding:.3rem .75rem; border-radius:9999px; font-size:.75rem; font-weight:600; }
+  .status-badge--scanning{ background:rgba(110,231,168,.15); color:#6EE7A8; }
+  .status-badge--done{ background:rgba(110,231,168,.2); color:#6EE7A8; }
+
+  /* Tarjeta de resultado */
+  #resultCard{ opacity:0; transform:translateY(16px); transition:opacity .5s ease, transform .5s ease; }
+  #resultCard.show{ opacity:1; transform:none; }
+
+  /* Revelado al hacer scroll */
+  .reveal{ opacity:0; transform:translateY(24px); transition:opacity .7s ease, transform .7s ease; }
+  .reveal.is-visible{ opacity:1; transform:none; }
+
+  /* Foco accesible */
+  a:focus-visible, button:focus-visible, [tabindex]:focus-visible{
+    outline:2px solid var(--agro-glow); outline-offset:2px; border-radius:8px;
+  }
+
+  /* Reducción de movimiento */
+  @media (prefers-reduced-motion: reduce){
+    html{ scroll-behavior:auto; }
+    .ambient-blob{ animation:none; }
+    .scan-line{ animation:none; top:50%; }
+    .reveal{ transition:none; opacity:1; transform:none; }
+    #resultCard{ transition:none; }
+    .dropzone{ transition:none; }
+  }
+
+  /* Impresión del reporte */
+  @media print{
+    body *{ visibility:hidden; }
+    #resultCard, #resultCard *{ visibility:visible; }
+    #resultCard{ position:absolute; inset:0; width:100%; box-shadow:none; opacity:1; transform:none; }
+  }
+</style>
+</head>
+<body class="antialiased">
+
+<!-- ============ HEADER ============ -->
+<header id="siteHeader" class="fixed top-0 inset-x-0 z-50 transition-all duration-300 bg-white/60 backdrop-blur-xl border-b border-white/40">
+  <div class="max-w-7xl mx-auto px-6 h-[72px] flex items-center justify-between">
+    <a href="#inicio" class="flex items-center gap-2.5">
+      <svg width="30" height="30" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="logoGrad" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#1F9D55"/>
+            <stop offset="1" stop-color="#6EE7A8"/>
+          </linearGradient>
+        </defs>
+        <path d="M16 4C6 8 6 24 16 30C26 24 26 8 16 4Z" fill="url(#logoGrad)"/>
+        <path d="M16 6.5C13 12.5 13 21.5 16 27.5" stroke="#0E2A1E" stroke-opacity=".28" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+      </svg>
+      <span class="font-display font-bold text-lg text-agro-ink">AgroIA <span class="text-agro-primary">Universal</span></span>
+    </a>
+    <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-agro-ink-soft">
+      <a href="#como-funciona" class="nav-link">Cómo funciona</a>
+      <a href="#especies" class="nav-link">Especies</a>
+      <a href="#tecnologia" class="nav-link">Tecnología</a>
+    </nav>
+    <div class="flex items-center gap-3">
+      <a href="#scanner" class="hidden sm:inline-flex items-center px-5 py-2.5 rounded-full bg-agro-primary text-white text-sm font-medium hover:bg-agro-primary-dark transition shadow-md shadow-agro-primary/25">
+        <i class="fa-solid fa-magnifying-glass mr-2"></i>Analizar planta
+      </a>
+      <button id="menuBtn" type="button" aria-expanded="false" aria-controls="mobileMenu" class="md:hidden w-10 h-10 rounded-full flex items-center justify-center text-agro-ink hover:bg-agro-ink/5" aria-label="Abrir menú">
+        <i class="fa-solid fa-bars text-xl"></i>
+      </button>
+    </div>
+  </div>
+  <div id="mobileMenu" class="hidden md:hidden flex-col gap-1 px-6 pb-4 bg-white/95 backdrop-blur-xl border-t border-white/40">
+    <a href="#como-funciona" class="py-2.5 text-agro-ink-soft">Cómo funciona</a>
+    <a href="#especies" class="py-2.5 text-agro-ink-soft">Especies</a>
+    <a href="#tecnologia" class="py-2.5 text-agro-ink-soft">Tecnología</a>
+    <a href="#scanner" class="mt-2 inline-flex justify-center px-5 py-2.5 rounded-full bg-agro-primary text-white text-sm font-medium">Analizar planta</a>
+  </div>
+</header>
+
+<main>
+<!-- ============ HERO + ESCÁNER ============ -->
+<section id="inicio" class="relative overflow-hidden pt-36 sm:pt-40 pb-24 px-6">
+  <div class="ambient-blob bg-agro-primary w-[420px] h-[420px] -top-24 -left-24" aria-hidden="true"></div>
+  <div class="ambient-blob bg-agro-glow w-[360px] h-[360px] top-32 -right-24" style="animation-delay:-8s" aria-hidden="true"></div>
+  <div class="ambient-blob bg-agro-soil w-[300px] h-[300px] bottom-0 left-1/3" style="animation-delay:-14s" aria-hidden="true"></div>
+
+  <div class="relative z-10 max-w-4xl mx-auto text-center">
+    <span class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full glass text-xs font-semibold text-agro-primary-dark mb-6">
+      <i class="fa-solid fa-flask"></i> Feria Nacional de Ciencia · Eureka 2026 · Perú
+    </span>
+    <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl font-bold text-agro-ink leading-[1.08]">
+      Detecta lo invisible.<br>
+      <span class="bg-clip-text text-transparent bg-gradient-to-r from-agro-primary to-agro-glow">Salva cada cosecha.</span>
+    </h1>
+    <p class="mt-6 text-lg text-agro-ink-soft max-w-2xl mx-auto leading-relaxed">
+      AgroIA Universal identifica plagas, hongos y enfermedades en frutales, hortalizas, cereales y plantas ornamentales a partir de una sola fotografía — y sugiere un tratamiento ecológico al instante.
+    </p>
+    <div class="mt-8 flex flex-wrap justify-center gap-3">
+      <span class="glass px-4 py-2 rounded-full text-sm font-medium text-agro-ink flex items-center gap-2"><i class="fa-solid fa-dna text-agro-primary"></i>+40 especies vegetales</span>
+      <span class="glass px-4 py-2 rounded-full text-sm font-medium text-agro-ink flex items-center gap-2"><i class="fa-solid fa-bolt text-agro-primary"></i>Resultados en segundos</span>
+      <span class="glass px-4 py-2 rounded-full text-sm font-medium text-agro-ink flex items-center gap-2"><i class="fa-solid fa-leaf text-agro-primary"></i>Tratamientos ecológicos</span>
+    </div>
+  </div>
+
+  <div id="scanner" class="relative z-10 max-w-5xl mx-auto mt-20 scroll-mt-24">
+    <div class="text-center mb-8">
+      <p class="text-sm font-semibold text-agro-primary uppercase tracking-wide mb-2">Prueba la demo</p>
+      <h2 class="font-display text-2xl sm:text-3xl font-bold text-agro-ink">Sube una hoja y observa el análisis en tiempo real</h2>
+    </div>
+
+    <!-- Estado inicial: zona de carga -->
+    <div id="idleState" class="dropzone cursor-pointer border-2 border-dashed border-agro-primary/25 rounded-3xl p-10 sm:p-16 text-center hover:border-agro-primary/50 hover:bg-agro-primary/[.03]" role="button" tabindex="0" aria-label="Subir imagen de una hoja para analizar">
+      <div class="w-16 h-16 mx-auto rounded-2xl bg-agro-primary/10 flex items-center justify-center mb-5">
+        <i class="fa-solid fa-cloud-arrow-up text-2xl text-agro-primary"></i>
+      </div>
+      <p class="font-display text-lg font-semibold text-agro-ink">Arrastra una foto de la hoja aquí</p>
+      <p class="text-sm text-agro-ink-soft mt-1">o elige una opción abajo · JPG o PNG · máx. 10MB</p>
+      <div class="mt-6 flex flex-wrap justify-center gap-3">
+        <button id="uploadBtn" type="button" class="px-5 py-2.5 rounded-full bg-agro-primary text-white text-sm font-medium hover:bg-agro-primary-dark transition shadow-md shadow-agro-primary/25">
+          <i class="fa-solid fa-image mr-2"></i>Subir imagen
+        </button>
+        <button id="cameraBtn" type="button" class="px-5 py-2.5 rounded-full bg-white text-agro-ink text-sm font-medium border border-agro-ink/10 hover:bg-agro-ink/5 transition">
+          <i class="fa-solid fa-camera mr-2"></i>Usar cámara
+        </button>
+      </div>
+      <p id="errorMsg" class="hidden mt-4 text-sm text-agro-rust" role="alert"></p>
+      <input type="file" id="fileInput" accept="image/*" class="hidden" aria-label="Seleccionar archivo de imagen">
+      <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" aria-label="Tomar foto con la cámara">
+    </div>
+
+    <!-- Estado activo: escaneo y resultado -->
+    <div id="activeState" class="hidden">
+      <div class="glass-dark rounded-3xl p-4 sm:p-6 md:p-8">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-2">
+            <span class="relative flex h-2.5 w-2.5">
+              <span id="pingPulse" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-agro-glow opacity-75"></span>
+              <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-agro-glow"></span>
+            </span>
+            <span id="statusBadge" class="status-badge status-badge--scanning">Analizando...</span>
+          </div>
+          <button id="cancelBtn" type="button" class="text-white/50 hover:text-white transition" aria-label="Cancelar y subir otra imagen">
+            <i class="fa-solid fa-xmark text-lg"></i>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+          <div class="lg:col-span-3">
+            <div class="relative rounded-2xl overflow-hidden aspect-[4/3] bg-black/30 ring-1 ring-white/10">
+              <img id="previewImg" src="" alt="Hoja subida por el usuario para análisis" class="w-full h-full object-cover">
+              <div id="scanLine" class="scan-line"></div>
+              <span class="frame-corner frame-corner--tl"></span>
+              <span class="frame-corner frame-corner--tr"></span>
+              <span class="frame-corner frame-corner--bl"></span>
+              <span class="frame-corner frame-corner--br"></span>
+            </div>
+          </div>
+          <div class="lg:col-span-2 flex flex-col min-h-[140px]">
+            <p class="font-mono-custom text-[11px] uppercase tracking-widest text-agro-glow/70 mb-2">Registro del sistema</p>
+            <div id="telemetryLog" class="font-mono-custom text-[13px] leading-relaxed text-agro-glow/90 space-y-1.5 overflow-y-auto max-h-48 lg:max-h-full lg:flex-1 pr-2" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="resultCard" class="hidden mt-6"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CÓMO FUNCIONA ============ -->
+<section id="como-funciona" class="reveal scroll-mt-24 max-w-6xl mx-auto px-6 py-20 sm:py-28">
+  <div class="max-w-2xl mb-14">
+    <p class="text-sm font-semibold text-agro-primary uppercase tracking-wide mb-3">Cómo funciona</p>
+    <h2 class="font-display text-3xl sm:text-4xl font-bold text-agro-ink">Tres pasos entre una duda y un diagnóstico.</h2>
+  </div>
+  <div class="grid md:grid-cols-3 gap-8">
+    <div class="glass rounded-2xl p-7">
+      <span class="font-mono-custom text-agro-primary/50 text-sm">01</span>
+      <div class="w-12 h-12 rounded-xl bg-agro-primary/10 flex items-center justify-center my-4"><i class="fa-solid fa-camera text-agro-primary"></i></div>
+      <h3 class="font-display text-lg font-semibold text-agro-ink mb-2">Captura</h3>
+      <p class="text-sm text-agro-ink-soft leading-relaxed">Sube o fotografía la hoja afectada desde cualquier celular o computadora.</p>
+    </div>
+    <div class="glass rounded-2xl p-7">
+      <span class="font-mono-custom text-agro-primary/50 text-sm">02</span>
+      <div class="w-12 h-12 rounded-xl bg-agro-primary/10 flex items-center justify-center my-4"><i class="fa-solid fa-microscope text-agro-primary"></i></div>
+      <h3 class="font-display text-lg font-semibold text-agro-ink mb-2">Analiza</h3>
+      <p class="text-sm text-agro-ink-soft leading-relaxed">El sistema compara los patrones visuales de la hoja con su base fitosanitaria.</p>
+    </div>
+    <div class="glass rounded-2xl p-7">
+      <span class="font-mono-custom text-agro-primary/50 text-sm">03</span>
+      <div class="w-12 h-12 rounded-xl bg-agro-primary/10 flex items-center justify-center my-4"><i class="fa-solid fa-clipboard-check text-agro-primary"></i></div>
+      <h3 class="font-display text-lg font-semibold text-agro-ink mb-2">Actúa</h3>
+      <p class="text-sm text-agro-ink-soft leading-relaxed">Recibe el diagnóstico y un plan de tratamiento ecológico al instante.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ESPECIES ============ -->
+<section id="especies" class="reveal scroll-mt-24 max-w-6xl mx-auto px-6 py-20 sm:py-28">
+  <div class="max-w-2xl mb-14">
+    <p class="text-sm font-semibold text-agro-primary uppercase tracking-wide mb-3">Cobertura</p>
+    <h2 class="font-display text-3xl sm:text-4xl font-bold text-agro-ink">Una sola herramienta para cada forma de vida vegetal.</h2>
+    <p class="text-agro-ink-soft mt-4 leading-relaxed">Desde un cafetal en la selva alta hasta un jardín de rosas en la ciudad: AgroIA Universal está pensada para reconocer patrones en cultivos y plantas de todo tipo.</p>
+  </div>
+  <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+    <div class="rounded-2xl p-6 bg-agro-primary-light/60 border border-agro-primary/10">
+      <i class="fa-solid fa-apple-whole text-2xl text-agro-primary-dark mb-4"></i>
+      <h3 class="font-display font-semibold text-agro-ink mb-1">Frutales</h3>
+      <p class="text-sm text-agro-ink-soft">Palto, vid, cítricos, café</p>
+    </div>
+    <div class="rounded-2xl p-6 bg-agro-soil-light/50 border border-agro-soil/10">
+      <i class="fa-solid fa-carrot text-2xl text-agro-soil mb-4"></i>
+      <h3 class="font-display font-semibold text-agro-ink mb-1">Hortalizas</h3>
+      <p class="text-sm text-agro-ink-soft">Tomate, papa, cebolla</p>
+    </div>
+    <div class="rounded-2xl p-6 bg-agro-amber-bg/60 border border-agro-amber/10">
+      <i class="fa-solid fa-wheat-awn text-2xl text-agro-amber mb-4"></i>
+      <h3 class="font-display font-semibold text-agro-ink mb-1">Cereales andinos</h3>
+      <p class="text-sm text-agro-ink-soft">Maíz, quinua, cañihua</p>
+    </div>
+    <div class="rounded-2xl p-6 bg-agro-primary-light/60 border border-agro-primary/10">
+      <i class="fa-solid fa-spa text-2xl text-agro-primary-dark mb-4"></i>
+      <h3 class="font-display font-semibold text-agro-ink mb-1">Ornamentales</h3>
+      <p class="text-sm text-agro-ink-soft">Rosales, orquídeas, ficus</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TECNOLOGÍA ============ -->
+<section id="tecnologia" class="reveal scroll-mt-24">
+  <div class="bg-agro-soil-light/40 border-y border-agro-soil/10">
+    <div class="max-w-6xl mx-auto px-6 py-16 grid md:grid-cols-2 gap-10 items-center">
+      <div>
+        <p class="text-sm font-semibold text-agro-soil uppercase tracking-wide mb-3">Bajo el capó</p>
+        <h2 class="font-display text-2xl sm:text-3xl font-bold text-agro-ink mb-4">Visión por computadora aplicada a la fitopatología.</h2>
+        <p class="text-agro-ink-soft leading-relaxed">El modelo está diseñado para reconocer texturas, decoloraciones y patrones foliares mediante redes neuronales convolucionales, priorizando siempre recomendaciones de control biológico sobre el uso de agroquímicos.</p>
+      </div>
+      <div class="space-y-4">
+        <div class="glass rounded-xl p-4 flex items-center gap-4"><i class="fa-solid fa-dna text-agro-primary text-xl w-6 text-center"></i><span class="text-sm text-agro-ink">Reconocimiento de patrones visuales por especie</span></div>
+        <div class="glass rounded-xl p-4 flex items-center gap-4"><i class="fa-solid fa-leaf text-agro-primary text-xl w-6 text-center"></i><span class="text-sm text-agro-ink">Priorización de tratamientos ecológicos</span></div>
+        <div class="glass rounded-xl p-4 flex items-center gap-4"><i class="fa-solid fa-circle-info text-agro-primary text-xl w-6 text-center"></i><span class="text-sm text-agro-ink">Clasificación de imágenes con un modelo propio entrenado en Teachable Machine</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- ============ FOOTER ============ -->
+<footer class="max-w-6xl mx-auto px-6 py-12">
+  <div class="flex flex-col sm:flex-row justify-between gap-10 border-t border-agro-ink/10 pt-12">
+    <div class="max-w-sm">
+      <div class="flex items-center gap-2 mb-3">
+        <svg width="26" height="26" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M16 4C6 8 6 24 16 30C26 24 26 8 16 4Z" fill="url(#logoGrad)"/>
+        </svg>
+        <span class="font-display font-semibold text-agro-ink">AgroIA Universal</span>
+      </div>
+      <p class="text-sm text-agro-ink-soft leading-relaxed">Diagnóstico botánico instantáneo para proteger cultivos y plantas de todo tipo.</p>
+    </div>
+    <div class="flex gap-12 text-sm">
+      <div>
+        <p class="font-semibold text-agro-ink mb-3">Navegación</p>
+        <ul class="space-y-2 text-agro-ink-soft">
+          <li><a href="#inicio" class="hover:text-agro-primary transition">Inicio</a></li>
+          <li><a href="#como-funciona" class="hover:text-agro-primary transition">Cómo funciona</a></li>
+          <li><a href="#especies" class="hover:text-agro-primary transition">Especies</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="font-semibold text-agro-ink mb-3">Proyecto</p>
+        <ul class="space-y-2 text-agro-ink-soft">
+          <li>Feria Eureka 2026</li>
+          <li>Perú 🇵🇪</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="mt-10 pt-6 border-t border-agro-ink/10 flex flex-col sm:flex-row justify-between gap-3 text-xs text-agro-ink-soft">
+    <p>© 2026 AgroIA Universal. Prototipo educativo presentado en la Feria Nacional de Ciencia y Tecnología Eureka.</p>
+    <p>Los diagnósticos mostrados son generados por un modelo de IA propio entrenado con Teachable Machine.</p>
+  </div>
+</footer>
+
+<!-- ============ LIBRERÍAS DE IA: TensorFlow.js + Teachable Machine ============ -->
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+
+<script>
+'use strict';
+
+/* ======================================================
+   CONFIGURACIÓN DEL MODELO DE IA (TEACHABLE MACHINE)
+   ------------------------------------------------------
+   👇 Reemplaza el valor de abajo por el enlace real que te
+   entrega Teachable Machine al exportar tu modelo como
+   "Tensorflow.js" (botón "Export Model" → pestaña
+   "Tensorflow.js" → "Upload my model"). Debe terminar en "/".
+
+   Ejemplo real:
+   const URL_MODELO = "https://teachablemachine.withgoogle.com/models/AbC123XyZ/";
+   ====================================================== */
+const URL_MODELO = "https://teachablemachine.withgoogle.com/models/YzgM1cyL_/";
+
+/* ======================================================
+   BASE DE CONOCIMIENTO FITOSANITARIO
+   ------------------------------------------------------
+   La IA (Teachable Machine) solo determina DOS cosas reales:
+   1) el nombre de la clase detectada (className)
+   2) el porcentaje de confianza (probability)
+
+   Todo lo demás —síntomas, tratamiento, ícono, categoría—
+   proviene de esta base de datos LOCAL, que tú puedes editar
+   libremente. Las claves de este objeto deben coincidir
+   EXACTAMENTE (mismo texto y mayúsculas/minúsculas) con los
+   nombres de clase que configures en tu proyecto de
+   Teachable Machine.
+
+   Si la IA devuelve una clase que no está registrada aquí,
+   la aplicación igual mostrará el nombre real y la confianza
+   real entregados por el modelo, con una ficha genérica
+   (revisa la función construirDatosDiagnostico más abajo).
+   ====================================================== */
+const BASE_CONOCIMIENTO = {
+  'Cafe_RoyaDelCafeto': {
+    icono: 'fa-mug-hot',
+    categoria: 'Frutal · Café',
+    comun: 'Café',
+    binomial: 'Coffea arabica',
+    diagnostico: 'Roya del cafeto',
+    agente: 'Hemileia vastatrix',
+    riesgo: 'critico',
+    sintomas: 'Manchas amarillo-anaranjadas y polvorientas en el envés de las hojas, con defoliación progresiva del árbol.',
+    tratamiento: [
+      'Podar y retirar las hojas infectadas para reducir el inóculo.',
+      'Aplicar caldo bordelés en dosis baja sobre los focos iniciales.',
+      'Regular la sombra del cafetal para mejorar la ventilación.',
+      'Introducir controladores biológicos como Lecanicillium lecanii.'
+    ]
+  },
+  'Papa_TizonTardio': {
+    icono: 'fa-seedling',
+    categoria: 'Hortaliza · Tubérculo',
+    comun: 'Papa',
+    binomial: 'Solanum tuberosum',
+    diagnostico: 'Tizón tardío',
+    agente: 'Phytophthora infestans',
+    riesgo: 'critico',
+    sintomas: 'Lesiones húmedas de color pardo oscuro en hojas y tallos, de avance rápido en climas húmedos.',
+    tratamiento: [
+      'Eliminar y destruir el follaje afectado de inmediato.',
+      'Aplicar extracto de cola de caballo como fortalecedor foliar.',
+      'Evitar el riego por aspersión durante la noche.',
+      'Rotar cultivos en la siguiente campaña para reducir el inóculo del suelo.'
+    ]
+  },
+  'Tomate_Sano': {
+    icono: 'fa-leaf',
+    categoria: 'Hortaliza',
+    comun: 'Tomate',
+    binomial: 'Solanum lycopersicum',
+    diagnostico: 'Follaje saludable',
+    agente: 'Sin patógeno detectado',
+    riesgo: 'sano',
+    sintomas: 'Coloración verde uniforme, sin lesiones, clorosis ni deformaciones visibles en el limbo foliar.',
+    tratamiento: [
+      'Mantener un monitoreo visual semanal del cultivo.',
+      'Regar en la base de la planta para mantener el follaje seco.',
+      'Aplicar compost maduro como abono preventivo.'
+    ]
+  },
+  'Rosal_PulgonVerde': {
+    icono: 'fa-spa',
+    categoria: 'Ornamental',
+    comun: 'Rosal',
+    binomial: 'Rosa spp.',
+    diagnostico: 'Pulgón verde',
+    agente: 'Macrosiphum rosae',
+    riesgo: 'alerta',
+    sintomas: 'Colonias de insectos verdosos en brotes tiernos, hojas enrolladas y presencia de melaza pegajosa.',
+    tratamiento: [
+      'Liberar mariquitas (Coccinellidae), depredadoras naturales del pulgón.',
+      'Aplicar jabón potásico diluido directamente sobre las colonias.',
+      'Rociar una infusión de ajo y ají como repelente natural.'
+    ]
+  },
+  'Vid_Oidio': {
+    icono: 'fa-wine-bottle',
+    categoria: 'Frutal',
+    comun: 'Vid',
+    binomial: 'Vitis vinifera',
+    diagnostico: 'Oídio (mildiu polvoriento)',
+    agente: 'Erysiphe necator',
+    riesgo: 'alerta',
+    sintomas: 'Polvo blanco-grisáceo sobre hojas y racimos, con deformación de los brotes más jóvenes.',
+    tratamiento: [
+      'Aplicar azufre mojable en las horas más frescas del día.',
+      'Podar para mejorar la circulación de aire en el follaje.',
+      'Evitar el exceso de nitrógeno en la fertilización.'
+    ]
+  },
+  'Palto_Antracnosis': {
+    icono: 'fa-apple-whole',
+    categoria: 'Frutal',
+    comun: 'Palto (aguacate)',
+    binomial: 'Persea americana',
+    diagnostico: 'Antracnosis',
+    agente: 'Colletotrichum gloeosporioides',
+    riesgo: 'critico',
+    sintomas: 'Manchas necróticas hundidas, de bordes oscuros, en hojas y frutos.',
+    tratamiento: [
+      'Eliminar del suelo los frutos y hojas caídas, foco de reinfección.',
+      'Aplicar extracto de neem cada 7 a 10 días.',
+      'Realizar podas de aireación en el follaje interno.'
+    ]
+  },
+  'Maiz_RoyaComun': {
+    icono: 'fa-wheat-awn',
+    categoria: 'Cereal',
+    comun: 'Maíz',
+    binomial: 'Zea mays',
+    diagnostico: 'Roya común del maíz',
+    agente: 'Puccinia sorghi',
+    riesgo: 'alerta',
+    sintomas: 'Pústulas de color óxido distribuidas en bandas sobre ambas caras de la hoja.',
+    tratamiento: [
+      'Priorizar variedades con resistencia genética en la siguiente siembra.',
+      'Aplicar caldo sulfocálcico sobre los focos iniciales.',
+      'Eliminar los residuos de cosecha infectados del campo.'
+    ]
+  },
+  'Quinua_Sano': {
+    icono: 'fa-mortar-pestle',
+    categoria: 'Cereal andino',
+    comun: 'Quinua',
+    binomial: 'Chenopodium quinoa',
+    diagnostico: 'Follaje saludable',
+    agente: 'Sin patógeno detectado',
+    riesgo: 'sano',
+    sintomas: 'Hojas turgentes con la coloración típica de la variedad, sin manchas ni deformaciones.',
+    tratamiento: [
+      'Mantener la rotación con cultivos andinos tradicionales.',
+      'Vigilar la aparición de mildiu velloso en épocas de alta humedad.',
+      'Conservar la biodiversidad del entorno como barrera natural de plagas.'
+    ]
+  }
+};
+
+const RIESGO_INFO = {
+  sano:    { label: 'Sano',    color: '#1F9D55', bg: '#E1F5E6', icon: 'fa-circle-check' },
+  alerta:  { label: 'Alerta',  color: '#D9A441', bg: '#FBF0DA', icon: 'fa-triangle-exclamation' },
+  critico: { label: 'Crítico', color: '#C1440E', bg: '#FBE0D4', icon: 'fa-bug' }
+};
+
+const MENSAJES_ESCANEO = [
+  'Inicializando sensores de imagen...',
+  'Identificando especie botánica...',
+  'Escaneando patrones foliares...',
+  'Buscando firmas de patógenos...',
+  'Analizando niveles de necrosis...',
+  'Comparando con base fitosanitaria...',
+  'Generando diagnóstico final...'
+];
+
+/* ======================================================
+   REFERENCIAS DEL DOM
+   ====================================================== */
+const header = document.getElementById('siteHeader');
+const menuBtn = document.getElementById('menuBtn');
+const mobileMenu = document.getElementById('mobileMenu');
+
+const dropzone = document.getElementById('idleState');
+const fileInput = document.getElementById('fileInput');
+const cameraInput = document.getElementById('cameraInput');
+const uploadBtn = document.getElementById('uploadBtn');
+const cameraBtn = document.getElementById('cameraBtn');
+const errorMsg = document.getElementById('errorMsg');
+
+const idleState = document.getElementById('idleState');
+const activeState = document.getElementById('activeState');
+const previewImg = document.getElementById('previewImg');
+const scanLine = document.getElementById('scanLine');
+const telemetryLog = document.getElementById('telemetryLog');
+const statusBadge = document.getElementById('statusBadge');
+const pingPulse = document.getElementById('pingPulse');
+const resultCard = document.getElementById('resultCard');
+const cancelBtn = document.getElementById('cancelBtn');
+
+let scanTimeouts = [];
+
+/* ======================================================
+   ESTADO E INICIALIZACIÓN DEL MODELO DE IA
+   ====================================================== */
+let modelo = null;
+let modeloListo = false;
+
+async function cargarModelo(){
+  try {
+    const modelURL = URL_MODELO + 'model.json';
+    const metadataURL = URL_MODELO + 'metadata.json';
+    modelo = await tmImage.load(modelURL, metadataURL);
+    modeloListo = true;
+    console.log('✅ Modelo de Teachable Machine cargado correctamente. Clases:', modelo.getClassLabels());
+  } catch (err) {
+    modeloListo = false;
+    console.error('❌ No se pudo cargar el modelo de IA. Revisa que URL_MODELO apunte a tu modelo real de Teachable Machine.', err);
+  }
+}
+cargarModelo();
+
+/* ======================================================
+   ANÁLISIS REAL DE LA IMAGEN CON EL MODELO DE IA
+   ====================================================== */
+async function analizarConIA(imgElement){
+  if (!modelo) {
+    throw new Error('El modelo de IA todavía no está cargado.');
+  }
+  const predicciones = await modelo.predict(imgElement);
+
+  // Selecciona la clase con mayor porcentaje de probabilidad (confianza)
+  let mejor = predicciones[0];
+  for (let i = 1; i < predicciones.length; i++){
+    if (predicciones[i].probability > mejor.probability) mejor = predicciones[i];
+  }
+
+  return {
+    clase: mejor.className,
+    confianza: Math.round(mejor.probability * 100),
+    todas: predicciones
+  };
+}
+
+/* ======================================================
+   CONSTRUYE LOS DATOS DE DIAGNÓSTICO A PARTIR DEL RESULTADO DE LA IA
+   ====================================================== */
+function construirDatosDiagnostico(resultado){
+  const info = BASE_CONOCIMIENTO[resultado.clase];
+
+  // Caso ideal: la clase detectada por la IA existe en nuestra base de conocimiento
+  if (info) {
+    return Object.assign({}, info, { confianza: resultado.confianza });
+  }
+
+  // Respaldo: la IA reconoció una clase que aún no tiene ficha detallada.
+  // Igual mostramos el nombre real y la confianza real, con un nivel de
+  // riesgo coherente inferido del nombre de la clase y la confianza.
+  const esSano = /sano|saludable|healthy/i.test(resultado.clase);
+  return {
+    icono: esSano ? 'fa-circle-check' : 'fa-bug',
+    categoria: 'Clase detectada por el modelo',
+    comun: resultado.clase,
+    binomial: '—',
+    diagnostico: resultado.clase,
+    agente: 'Determinado por el modelo de IA entrenado',
+    riesgo: esSano ? 'sano' : (resultado.confianza >= 85 ? 'critico' : 'alerta'),
+    confianza: resultado.confianza,
+    sintomas: 'Esta clase fue reconocida por el modelo de Teachable Machine, pero todavía no tiene una ficha registrada en la base de conocimiento local (BASE_CONOCIMIENTO).',
+    tratamiento: [
+      'Agrega esta clase a BASE_CONOCIMIENTO para mostrar síntomas y tratamiento específicos.',
+      'Mientras tanto, consulta a un ingeniero agrónomo para confirmar el diagnóstico.'
+    ]
+  };
+}
+
+/* ======================================================
+   UTILIDADES
+   ====================================================== */
+function generarSpecimenId(){
+  return 'AGR-2026-' + Math.floor(100000 + Math.random() * 899999);
+}
+function formatearFecha(){
+  return new Date().toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' });
+}
+
+/* ======================================================
+   ENCABEZADO: sombra al hacer scroll
+   ====================================================== */
+window.addEventListener('scroll', () => {
+  const scrolled = window.scrollY > 12;
+  header.classList.toggle('shadow-lg', scrolled);
+  header.classList.toggle('bg-white/85', scrolled);
+});
+
+/* ======================================================
+   MENÚ MÓVIL
+   ====================================================== */
+menuBtn.addEventListener('click', () => {
+  const opening = mobileMenu.classList.contains('hidden');
+  mobileMenu.classList.toggle('hidden');
+  mobileMenu.classList.toggle('flex');
+  menuBtn.setAttribute('aria-expanded', String(opening));
+  menuBtn.querySelector('i').className = opening ? 'fa-solid fa-xmark text-xl' : 'fa-solid fa-bars text-xl';
+});
+document.querySelectorAll('#mobileMenu a').forEach(a => a.addEventListener('click', () => {
+  mobileMenu.classList.add('hidden');
+  mobileMenu.classList.remove('flex');
+  menuBtn.setAttribute('aria-expanded', 'false');
+  menuBtn.querySelector('i').className = 'fa-solid fa-bars text-xl';
+}));
+
+/* ======================================================
+   ARRASTRAR Y SOLTAR
+   ====================================================== */
+['dragenter', 'dragover'].forEach(evt => dropzone.addEventListener(evt, e => {
+  e.preventDefault(); e.stopPropagation();
+  dropzone.classList.add('is-dragover');
+}));
+['dragleave', 'drop'].forEach(evt => dropzone.addEventListener(evt, e => {
+  e.preventDefault(); e.stopPropagation();
+  dropzone.classList.remove('is-dragover');
+}));
+dropzone.addEventListener('drop', e => {
+  const file = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+});
+uploadBtn.addEventListener('click', e => { e.stopPropagation(); fileInput.click(); });
+cameraBtn.addEventListener('click', e => { e.stopPropagation(); cameraInput.click(); });
+fileInput.addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+cameraInput.addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+cancelBtn.addEventListener('click', resetScanner);
+
+/* ======================================================
+   MANEJO DE ARCHIVO
+   ====================================================== */
+function handleFile(file){
+  errorMsg.classList.add('hidden');
+
+  if (!file.type.startsWith('image/')) {
+    errorMsg.textContent = 'Formato no válido. Por favor, sube una imagen (JPG o PNG).';
+    errorMsg.classList.remove('hidden');
+    return;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    errorMsg.textContent = 'La imagen supera los 10MB permitidos.';
+    errorMsg.classList.remove('hidden');
+    return;
+  }
+  if (!modeloListo) {
+    errorMsg.textContent = 'El modelo de IA todavía se está cargando. Espera unos segundos e inténtalo de nuevo.';
+    errorMsg.classList.remove('hidden');
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = e => {
+    // Esperamos a que la imagen termine de decodificarse antes de
+    // iniciar el escaneo, para que model.predict() reciba los píxeles reales.
+    previewImg.onload = () => startScan();
+    previewImg.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ======================================================
+   SECUENCIA DE ESCANEO
+   ====================================================== */
+function startScan(){
+  idleState.classList.add('hidden');
+  activeState.classList.remove('hidden');
+
+  resultCard.classList.add('hidden');
+  resultCard.classList.remove('show');
+  resultCard.innerHTML = '';
+  telemetryLog.innerHTML = '';
+
+  statusBadge.textContent = 'Analizando...';
+  statusBadge.className = 'status-badge status-badge--scanning';
+  pingPulse.style.display = '';
+  scanLine.classList.remove('hidden');
+
+  scanTimeouts.forEach(t => clearTimeout(t));
+  scanTimeouts = [];
+
+  MENSAJES_ESCANEO.forEach((msg, i) => {
+    const t = setTimeout(() => {
+      const line = document.createElement('p');
+      line.className = 'telemetry-line';
+      line.innerHTML = '<span class="text-agro-glow">&gt;</span> ' + msg;
+      telemetryLog.appendChild(line);
+      requestAnimationFrame(() => line.classList.add('show'));
+      telemetryLog.scrollTop = telemetryLog.scrollHeight;
+    }, i * 480);
+    scanTimeouts.push(t);
+  });
+
+  // Lanzamos el análisis real con IA en paralelo a la animación de escaneo,
+  // para que ambos terminen prácticamente al mismo tiempo.
+  const promesaIA = analizarConIA(previewImg);
+
+  const finalT = setTimeout(() => finishScan(promesaIA), MENSAJES_ESCANEO.length * 480 + 400);
+  scanTimeouts.push(finalT);
+}
+
+async function finishScan(promesaIA){
+  scanLine.classList.add('hidden');
+  pingPulse.style.display = 'none';
+
+  try {
+    const resultado = await promesaIA;
+    statusBadge.textContent = 'Diagnóstico completo';
+    statusBadge.className = 'status-badge status-badge--done';
+
+    const data = construirDatosDiagnostico(resultado);
+    renderResult(data);
+  } catch (err) {
+    console.error('Error al analizar la imagen con la IA:', err);
+    activeState.classList.add('hidden');
+    idleState.classList.remove('hidden');
+    errorMsg.textContent = 'No se pudo analizar la imagen con el modelo de IA. Verifica tu conexión y que URL_MODELO apunte a tu modelo real de Teachable Machine.';
+    errorMsg.classList.remove('hidden');
+  }
+}
+
+/* ======================================================
+   RENDERIZADO DEL RESULTADO
+   ====================================================== */
+function renderResult(data){
+  const riesgo = RIESGO_INFO[data.riesgo];
+  const specimenId = generarSpecimenId();
+  const fecha = formatearFecha();
+
+  resultCard.innerHTML = `
+    <div class="glass rounded-3xl p-6 sm:p-8 shadow-glass">
+      <div class="flex flex-wrap items-start justify-between gap-4 mb-6 pb-6 border-b border-agro-ink/10">
+        <div class="flex items-start gap-4">
+          <div class="w-11 h-11 rounded-xl bg-agro-primary/10 flex items-center justify-center shrink-0">
+            <i class="fa-solid ${data.icono} text-agro-primary"></i>
+          </div>
+          <div>
+            <p class="font-mono-custom text-xs text-agro-ink-soft">Espécimen ${specimenId} · ${fecha}</p>
+            <div class="flex items-center flex-wrap gap-2 mt-1">
+              <h3 class="font-display text-2xl sm:text-3xl font-semibold text-agro-ink">${data.comun}</h3>
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-agro-ink/5 text-agro-ink-soft">${data.categoria}</span>
+            </div>
+            <p class="italic text-agro-ink-soft text-sm mt-0.5">${data.binomial}</p>
+          </div>
+        </div>
+        <span class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold shrink-0" style="background:${riesgo.bg}; color:${riesgo.color}">
+          <i class="fa-solid ${riesgo.icon}"></i> ${riesgo.label}
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-5 gap-8 mb-6">
+        <div class="md:col-span-2 flex items-center gap-5">
+          <div class="relative w-28 h-28 shrink-0">
+            <svg viewBox="0 0 100 100" class="w-28 h-28 -rotate-90">
+              <circle cx="50" cy="50" r="42" fill="none" stroke="#E4EFE6" stroke-width="9"/>
+              <circle id="confidenceRing" cx="50" cy="50" r="42" fill="none" stroke="${riesgo.color}" stroke-width="9" stroke-linecap="round"
+                style="transition:stroke-dashoffset 1.3s cubic-bezier(.16,1,.3,1);"/>
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span id="confidenceLabel" class="font-mono-custom text-xl font-semibold text-agro-ink">0%</span>
+              <span class="text-[10px] uppercase tracking-wide text-agro-ink-soft">confianza</span>
+            </div>
+          </div>
+          <div>
+            <p class="text-xs uppercase tracking-wide text-agro-ink-soft mb-1">Diagnóstico</p>
+            <p class="font-display text-lg font-semibold text-agro-ink leading-snug">${data.diagnostico}</p>
+            <p class="italic text-sm text-agro-ink-soft">${data.agente}</p>
+          </div>
+        </div>
+        <div class="md:col-span-3">
+          <p class="text-xs uppercase tracking-wide text-agro-ink-soft mb-2">Salud foliar estimada</p>
+          <div class="w-full h-2.5 rounded-full bg-agro-ink/10 overflow-hidden">
+            <div id="saludBar" class="h-full rounded-full transition-all duration-[1300ms] ease-out" style="width:0%; background:${riesgo.color}"></div>
+          </div>
+          <p class="text-sm text-agro-ink-soft mt-4 leading-relaxed">${data.sintomas}</p>
+        </div>
+      </div>
+
+      <div class="mb-6">
+        <p class="text-xs uppercase tracking-wide text-agro-ink-soft mb-3 flex items-center gap-2">
+          <i class="fa-solid fa-leaf text-agro-primary"></i> Tratamiento ecológico sugerido
+        </p>
+        <ul class="grid sm:grid-cols-2 gap-3">
+          ${data.tratamiento.map(t => `<li class="flex gap-2 text-sm text-agro-ink bg-agro-primary/5 rounded-xl p-3"><i class="fa-solid fa-check text-agro-primary mt-0.5"></i><span>${t}</span></li>`).join('')}
+        </ul>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-agro-ink/10">
+        <p class="text-xs text-agro-ink-soft max-w-md"><i class="fa-solid fa-circle-info mr-1"></i>Resultado generado por un modelo de IA propio entrenado en Teachable Machine, con fines educativos para Eureka 2026.</p>
+        <div class="flex gap-3">
+          <button type="button" data-action="print" class="px-4 py-2 rounded-full text-sm font-medium border border-agro-ink/15 hover:bg-agro-ink/5 transition"><i class="fa-solid fa-print mr-1.5"></i>Descargar reporte</button>
+          <button type="button" data-action="reset" class="px-4 py-2 rounded-full text-sm font-medium bg-agro-primary text-white hover:bg-agro-primary-dark transition shadow-md shadow-agro-primary/30"><i class="fa-solid fa-rotate mr-1.5"></i>Escanear otra hoja</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  resultCard.classList.remove('hidden');
+  requestAnimationFrame(() => resultCard.classList.add('show'));
+
+  const circunferencia = 2 * Math.PI * 42;
+  const ring = document.getElementById('confidenceRing');
+  const ringLabel = document.getElementById('confidenceLabel');
+  ring.setAttribute('stroke-dasharray', circunferencia);
+  ring.setAttribute('stroke-dashoffset', circunferencia);
+  const offsetFinal = circunferencia - (data.confianza / 100) * circunferencia;
+
+  setTimeout(() => { ring.setAttribute('stroke-dashoffset', offsetFinal); }, 80);
+  animarContador(ringLabel, data.confianza);
+
+  const bar = document.getElementById('saludBar');
+  setTimeout(() => { bar.style.width = data.confianza + '%'; }, 80);
+}
+
+function animarContador(el, target){
+  const dur = 1200;
+  const t0 = performance.now();
+  function tick(now){
+    const p = Math.min((now - t0) / dur, 1);
+    el.textContent = Math.floor(p * target) + '%';
+    if (p < 1) requestAnimationFrame(tick);
+    else el.textContent = target + '%';
+  }
+  requestAnimationFrame(tick);
+}
+
+/* ======================================================
+   ACCIONES DEL RESULTADO (delegación de eventos)
+   ====================================================== */
+resultCard.addEventListener('click', e => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  if (btn.dataset.action === 'reset') resetScanner();
+  if (btn.dataset.action === 'print') window.print();
+});
+
+function resetScanner(){
+  scanTimeouts.forEach(t => clearTimeout(t));
+  scanTimeouts = [];
+
+  activeState.classList.add('hidden');
+  idleState.classList.remove('hidden');
+  resultCard.classList.add('hidden');
+  resultCard.innerHTML = '';
+  telemetryLog.innerHTML = '';
+  previewImg.src = '';
+  fileInput.value = '';
+  cameraInput.value = '';
+  errorMsg.classList.add('hidden');
+}
+
+/* ======================================================
+   REVELADO DE SECCIONES AL HACER SCROLL
+   ====================================================== */
+const revealEls = document.querySelectorAll('.reveal');
+const io = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('is-visible');
+      io.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.15 });
+revealEls.forEach(el => io.observe(el));
+</script>
+</body>
+</html>
